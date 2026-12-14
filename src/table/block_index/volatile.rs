@@ -47,6 +47,7 @@ impl VolatileBlockIndex {
 
 pub struct Iter {
     inner: Option<OwnedIndexBlockIter>,
+    failed: bool,
     table_id: GlobalTableId,
     path: Arc<PathBuf>,
     file_accessor: FileAccessor,
@@ -65,6 +66,7 @@ impl Iter {
     fn new(index: &VolatileBlockIndex) -> Self {
         Self {
             inner: None,
+            failed: false,
             table_id: index.table_id,
             path: index.path.clone(),
             file_accessor: index.file_accessor.clone(),
@@ -97,10 +99,13 @@ impl Iterator for Iter {
     type Item = crate::Result<KeyedBlockHandle>;
 
     fn next(&mut self) -> Option<Self::Item> {
+        if self.failed {
+            return None;
+        }
         if let Some(inner) = &mut self.inner {
             inner.next().map(Ok)
         } else {
-            let block = fail_iter!(load_block(
+            let block = match load_block(
                 self.table_id,
                 &self.path,
                 &self.file_accessor,
@@ -110,7 +115,13 @@ impl Iterator for Iter {
                 self.compression,
                 #[cfg(feature = "metrics")]
                 &self.metrics,
-            ));
+            ) {
+                Ok(b) => b,
+                Err(e) => {
+                    self.failed = true;
+                    return Some(Err(e));
+                }
+            };
             let index_block = IndexBlock::new(block);
 
             let mut iter = OwnedIndexBlockIter::new(index_block, IndexBlock::iter);
@@ -137,10 +148,13 @@ impl Iterator for Iter {
 
 impl DoubleEndedIterator for Iter {
     fn next_back(&mut self) -> Option<Self::Item> {
+        if self.failed {
+            return None;
+        }
         if let Some(inner) = &mut self.inner {
             inner.next_back().map(Ok)
         } else {
-            let block = fail_iter!(load_block(
+            let block = match load_block(
                 self.table_id,
                 &self.path,
                 &self.file_accessor,
@@ -150,7 +164,13 @@ impl DoubleEndedIterator for Iter {
                 self.compression,
                 #[cfg(feature = "metrics")]
                 &self.metrics,
-            ));
+            ) {
+                Ok(b) => b,
+                Err(e) => {
+                    self.failed = true;
+                    return Some(Err(e));
+                }
+            };
             let index_block = IndexBlock::new(block);
 
             let mut iter = OwnedIndexBlockIter::new(index_block, IndexBlock::iter);

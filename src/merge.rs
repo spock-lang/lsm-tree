@@ -55,26 +55,26 @@ impl<I: Iterator<Item = IterItem>> Merger<I> {
     }
 
     fn initialize_lo(&mut self) -> crate::Result<()> {
+        self.initialized_lo = true;
         for (idx, it) in self.iterators.iter_mut().enumerate() {
             if let Some(item) = it.next() {
                 let item = item?;
                 self.heap.push(HeapItem(idx, item));
             }
         }
-        self.initialized_lo = true;
         Ok(())
     }
 }
 
 impl<I: DoubleEndedIterator<Item = IterItem>> Merger<I> {
     fn initialize_hi(&mut self) -> crate::Result<()> {
+        self.initialized_hi = true;
         for (idx, it) in self.iterators.iter_mut().enumerate() {
             if let Some(item) = it.next_back() {
                 let item = item?;
                 self.heap.push(HeapItem(idx, item));
             }
         }
-        self.initialized_hi = true;
         Ok(())
     }
 }
