@@ -145,10 +145,11 @@ impl BlobTree {
         std::fs::create_dir_all(&blobs_folder)?;
         fsync_directory(&blobs_folder)?;
 
-        let blob_file_id_to_continue_with = index
-            .current_version()
+        let current_version = index.current_version();
+        let blob_file_id_to_continue_with = current_version
             .blob_files
             .list_ids()
+            .chain(current_version.gc_stats().keys())
             .max()
             .map(|x| x + 1)
             .unwrap_or_default();

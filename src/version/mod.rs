@@ -433,18 +433,20 @@ impl Version {
             levels.push(Level::from_runs(runs.into_iter().map(Arc::new).collect()));
         }
 
-        let gc_stats = if dropped_tables.is_empty() {
-            self.gc_stats.clone()
+        let (value_log, gc_stats) = if dropped_tables.is_empty() {
+            (self.blob_files.clone(), self.gc_stats.clone())
         } else {
-            let mut copy = self.gc_stats.deref().clone();
+            let mut gc_stats = self.gc_stats.deref().clone();
 
             for table in &dropped_tables {
                 let linked_blob_files = table.list_blob_file_references()?.unwrap_or_default();
 
                 for blob_file in linked_blob_files {
-                    copy.entry(blob_file.blob_file_id)
+                    gc_stats
+                        .entry(blob_file.blob_file_id)
                         .and_modify(|counter| {
                             counter.bytes += blob_file.bytes;
+                            counter.on_disk_bytes += blob_file.on_disk_bytes;
                             counter.len += blob_file.len;
                         })
                         .or_insert_with(|| {
@@ -457,15 +459,11 @@ impl Version {
                 }
             }
 
-            Arc::new(copy)
-        };
+            let mut value_log = self.blob_files.deref().clone();
+            dropped_blob_files.extend(value_log.prune_dead(&gc_stats));
+            gc_stats.prune(&value_log);
 
-        let value_log = if dropped_tables.is_empty() {
-            self.blob_files.clone()
-        } else {
-            let mut copy = self.blob_files.deref().clone();
-            dropped_blob_files.extend(copy.prune_dead(&gc_stats));
-            Arc::new(copy)
+            (Arc::new(value_log), Arc::new(gc_stats))
         };
 
         Ok(Self {

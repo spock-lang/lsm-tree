@@ -1,5 +1,5 @@
 use lsm_tree::{
-    blob_tree::FragmentationEntry, get_tmp_folder, AbstractTree, KvSeparationOptions, SeqNo,
+    get_tmp_folder, AbstractTree, KvSeparationOptions, SeqNo,
     SequenceNumberCounter,
 };
 use test_log::test;
@@ -41,16 +41,8 @@ fn blob_tree_nuke_gc_stats() -> lsm_tree::Result<()> {
 
         let gc_stats = tree.current_version().gc_stats().clone();
 
-        // "big":0 was dropped
-        assert_eq!(
-            &{
-                let mut map = lsm_tree::HashMap::default();
-                let size = big_value.len() as u64;
-                map.insert(0, FragmentationEntry::new(1, size, size));
-                map
-            },
-            &*gc_stats,
-        );
+        // Dead blob file 0 was pruned from Version, so its gc_stats entry must also be pruned
+        assert!(gc_stats.is_empty());
     }
 
     Ok(())
@@ -94,16 +86,8 @@ fn blob_tree_nuke_gc_stats_multi() -> lsm_tree::Result<()> {
 
         let gc_stats = tree.current_version().gc_stats().clone();
 
-        // "big":0, big":1 were dropped
-        assert_eq!(
-            &{
-                let mut map = lsm_tree::HashMap::default();
-                let size = big_value.len() as u64;
-                map.insert(0, FragmentationEntry::new(2, size * 2, size * 2));
-                map
-            },
-            &*gc_stats,
-        );
+        // Dead blob file 0 was pruned from Version, so its gc_stats entry must also be pruned
+        assert!(gc_stats.is_empty());
     }
 
     Ok(())
